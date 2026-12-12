@@ -12,9 +12,13 @@
 */
 window.PERFIL = {
   nome: "CTzinNT",
-  frase: "I am CTzinNT",
-  bio: "Lives, cortes e muita resenha. Escolhe aí pra onde você quer ir 👇",
-  foto: "", // ex.: "foto.jpg" (coloque a imagem na pasta). Vazio = usa as iniciais "CT"
+  // frases que aparecem sendo "digitadas" embaixo do nome, uma depois da outra
+  frases: [
+    "Lives, cortes e muita resenha",
+    "Bora minerar junto? ⛏️",
+    "Escolhe aí pra onde você quer ir 👇",
+  ],
+  foto: "", // ex.: "foto.jpg" (coloque a imagem na pasta). Vazio = usa o bloco "CT"
 };
 
 window.LINKS = [
