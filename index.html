@@ -121,6 +121,43 @@
   .faisca{position:fixed;width:8px;height:8px;pointer-events:none;z-index:9;animation:voa .7s ease-out forwards}
   @keyframes voa{to{transform:translate(var(--dx),var(--dy)) rotate(180deg);opacity:0}}
 
+  /* ---------- PIX DA MORTE (ao vivo, vem do app da live) ---------- */
+  #morte{margin:0 0 18px;text-align:left}
+  #morte[hidden]{display:none}
+  .mt-card{--px:4px;position:relative;padding:16px 14px 14px;background:linear-gradient(180deg,#3a0f22,#1d0716);
+    clip-path:polygon(0 var(--px),var(--px) var(--px),var(--px) 0,calc(100% - var(--px)) 0,calc(100% - var(--px)) var(--px),100% var(--px),100% calc(100% - var(--px)),calc(100% - var(--px)) calc(100% - var(--px)),calc(100% - var(--px)) 100%,var(--px) 100%,var(--px) calc(100% - var(--px)),0 calc(100% - var(--px)));
+    box-shadow:inset 0 0 0 var(--px) rgba(255,84,112,.55),inset 0 calc(var(--px)*-2) 0 rgba(0,0,0,.35),inset 0 calc(var(--px)*2) 0 rgba(255,255,255,.06);
+    animation:mtentra .5s cubic-bezier(.2,1.3,.4,1) both;filter:drop-shadow(0 6px 0 rgba(0,0,0,.45))}
+  @keyframes mtentra{from{opacity:0;transform:scale(.92)}}
+  .mt-topo{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+  .mt-topo h2{flex:1;font:400 13px/1.4 "Press Start 2P",monospace;color:#fff;text-shadow:0 3px 0 #7a1030,0 0 14px rgba(255,84,112,.6)}
+  .mt-vivo{font:700 12px "Pixelify Sans",monospace;color:#fff;background:#e0384a;padding:3px 7px;display:flex;align-items:center;gap:5px;box-shadow:0 2px 0 #7a1030}
+  .mt-vivo::before{content:"";width:7px;height:7px;background:#fff;animation:pisca 1s steps(1) infinite}
+  .mt-como{font-size:14px;line-height:1.5;color:#ffd9df;margin-bottom:12px}
+  .mt-como b{color:#fff}
+  .mt-valor{color:var(--ouro);font-weight:700}
+  .mt-lista{list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .mt-lista li{transition:opacity .35s,transform .35s}
+  .mt-lista li.entra{animation:mtli .45s cubic-bezier(.2,1.4,.4,1) both}
+  @keyframes mtli{from{opacity:0;transform:translateY(10px) scale(.9)}}
+  .mt-lista li.sai{opacity:0;transform:scale(.8)}
+  .mt-lista button{width:100%;display:flex;align-items:center;gap:8px;padding:8px;border:0;cursor:pointer;color:#fff;text-align:left;
+    background:rgba(0,0,0,.35);box-shadow:inset 0 0 0 2px rgba(255,84,112,.35);transition:transform .12s,background .12s}
+  .mt-lista button:hover,.mt-lista button:focus-visible{background:rgba(255,84,112,.18);transform:translateY(-2px);outline:none}
+  .mt-n{flex:none;min-width:34px;height:34px;display:grid;place-items:center;font:400 14px "Press Start 2P",monospace;
+    background:#e0384a;box-shadow:inset 0 -4px 0 rgba(0,0,0,.3),inset 0 0 0 2px rgba(255,255,255,.25)}
+  .mt-nome{flex:1;min-width:0;font:700 15px "Pixelify Sans",monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mt-copia{flex:none;font:500 10px Inter,sans-serif;color:#ffb3bf;opacity:.8}
+  @media (max-width:420px){.mt-copia{display:none}}
+  .mt-vazio{font-size:13px;color:#ffb3bf;padding:6px 0}
+  .mt-rodape{display:flex;align-items:center;gap:10px;margin-top:12px}
+  .mt-qtd{flex:1;font:500 12px Inter,sans-serif;color:#ffb3bf}
+  .mt-pix{font:700 15px "Pixelify Sans",monospace;color:#fff;text-decoration:none;padding:9px 14px;
+    background:linear-gradient(180deg,#3fbf68,#228a45);box-shadow:inset 0 0 0 3px rgba(255,255,255,.25),inset 0 -6px 0 rgba(0,0,0,.25)}
+  .mt-pix:hover{filter:brightness(1.12)}
+  .mt-toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,30px);opacity:0;z-index:20;max-width:92vw;
+    font:700 14px "Pixelify Sans",monospace;color:#fff;background:#1d0716;padding:10px 14px;box-shadow:inset 0 0 0 3px #e0384a;transition:.25s;pointer-events:none}
+  .mt-toast.on{opacity:1;transform:translate(-50%,0)}
 </style>
 </head>
 <body>
@@ -146,12 +183,24 @@
   <h1 id="nome" aria-label="CTzinNT"></h1>
   <p class="digita"><span id="digitado"></span><span class="cursor"></span></p>
 
+  <section id="morte" hidden aria-live="polite">
+    <div class="mt-card">
+      <div class="mt-topo"><h2>💀 PIX DA MORTE</h2><span class="mt-vivo">AO VIVO</span></div>
+      <p class="mt-como">Mande <span class="mt-valor">R$ 1,00</span> no pix e escreva na mensagem <b>só o NÚMERO</b> de quem você quer eliminar no Minecraft. Toque num nome para copiar o número.</p>
+      <ul class="mt-lista"></ul>
+      <p class="mt-vazio" hidden>Ninguém no mundo agora...</p>
+      <div class="mt-rodape"><span class="mt-qtd"></span><a class="mt-pix" target="_blank" rel="noopener">Mandar pix ⚡</a></div>
+    </div>
+    <div class="mt-toast" role="status"></div>
+  </section>
+
   <ul class="links" id="links"></ul>
 
   <footer>© <span id="ano"></span> CTzinNT</footer>
 </main>
 
 <script src="links.js"></script>
+<script src="pixdamorte.js"></script>
 <script>
 const P = window.PERFIL || {};
 const parado = false; // animações sempre ligadas
