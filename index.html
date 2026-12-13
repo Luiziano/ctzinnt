@@ -210,103 +210,144 @@ document.getElementById('ano').textContent = new Date().getFullYear();
 /* ---------- texturas pixel art 16x16 (desenhadas por código, originais) ---------- */
 function rng(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const novaTela = (w = 16, h = 16) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-const escolhe = (r, cores, pesos) => { let v = r() * pesos.reduce((a, b) => a + b, 0); for (let i = 0; i < cores.length; i++){ v -= pesos[i]; if (v <= 0) return cores[i]; } return cores[0]; };
 function pinta(g, x, y, cor){ g.fillStyle = cor; g.fillRect(x, y, 1, 1); }
+// ruído suave (manchas) que repete nas bordas, para os blocos encaixarem sem emenda
+function ruido(r, passo){
+  const n = 16 / passo, v = Array.from({ length: n * n }, r);
+  const at = (x, y) => v[((y % n + n) % n) * n + ((x % n + n) % n)];
+  return (x, y) => {
+    const fx = x / passo, fy = y / passo, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+    const a = at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx, b = at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx;
+    return a * (1 - ty) + b * ty;
+  };
+}
+const faixa = (v, cores) => cores[Math.min(cores.length - 1, Math.max(0, Math.floor(v * cores.length)))];
+function campo(g, r, cores, pesos){ // mistura manchas grandes, médias e grão fino
+  const n1 = ruido(r, 8), n2 = ruido(r, 4);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++){
+    const v = n1(x, y) * pesos[0] + n2(x, y) * pesos[1] + r() * pesos[2];
+    pinta(g, x, y, faixa(v, cores));
+  }
+}
 
 function texTerra(s){
   const c = novaTela(), g = c.getContext('2d'), r = rng(s);
-  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++)
-    pinta(g, x, y, escolhe(r, ['#8a6142', '#7a5438', '#96704e', '#6a4930', '#a37b58', '#5b3e29'], [5, 5, 3, 2, 1, 1]));
-  for (let k = 0; k < 7; k++){ const x = r() * 15 | 0, y = r() * 15 | 0; pinta(g, x, y, '#4f3523'); if (r() < .6) pinta(g, x + 1, y, '#5b3e29'); }
-  for (let k = 0; k < 5; k++) pinta(g, r() * 16 | 0, r() * 16 | 0, '#b38a66');
+  campo(g, r, ['#593c27', '#6a4730', '#79533a', '#875f42', '#966c4c', '#a67b58'], [.35, .3, .35]);
+  for (let k = 0; k < 4; k++){ // pedrinhas
+    const x = r() * 14 | 0, y = r() * 14 | 0;
+    pinta(g, x, y, '#8d8173'); pinta(g, x + 1, y, '#a39788'); pinta(g, x, y + 1, '#6e6256'); pinta(g, x + 1, y + 1, '#7d7064');
+  }
+  for (let k = 0; k < 8; k++) pinta(g, r() * 16 | 0, r() * 16 | 0, '#4b321f');
   return c;
 }
 function texGramaLado(s){
   const c = texTerra(s), g = c.getContext('2d'), r = rng(s * 7 + 3);
+  const verdes = ['#457d27', '#4f8f2e', '#5ba035', '#69b33d', '#78c449'];
+  let fundo = 3;
   for (let x = 0; x < 16; x++){
-    const fundo = 3 + (r() < .55 ? 1 : 0) + (r() < .3 ? 1 : 0) + (r() < .12 ? 2 : 0);
-    for (let y = 0; y < fundo; y++) pinta(g, x, y, escolhe(r, ['#62a83f', '#559435', '#71b84a', '#4b862e'], [5, 4, 2, 2]));
-    pinta(g, x, fundo - 1, '#477f2b');
+    fundo = Math.max(2, Math.min(5, fundo + (r() < .5 ? 0 : r() < .5 ? 1 : -1)));
+    const pinga = r() < .18 ? 2 + (r() * 3 | 0) : 0; // gotas de grama descendo
+    const alt = fundo + pinga;
+    for (let y = 0; y < alt; y++) pinta(g, x, y, y === 0 ? (r() < .5 ? '#86d057' : '#78c449') : verdes[Math.min(4, (r() * 4 | 0) + (y < 2 ? 1 : 0))]);
+    pinta(g, x, alt - 1, '#3d6f22');
+    if (alt < 15) pinta(g, x, alt, '#4f3a24');
   }
-  for (let x = 0; x < 16; x++) if (r() < .5) pinta(g, x, 0, '#7cc455');
   return c;
 }
 function texGramaTopo(s){
   const c = novaTela(), g = c.getContext('2d'), r = rng(s);
-  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++)
-    pinta(g, x, y, escolhe(r, ['#62a83f', '#559435', '#71b84a', '#4b862e', '#7cc455'], [5, 4, 3, 2, 1]));
+  campo(g, r, ['#457d27', '#4f8f2e', '#5ba035', '#69b33d', '#78c449', '#86d057'], [.3, .3, .4]);
   return c;
 }
-function texPedra(s, escura){
+function texPedra(s, tipo){
   const c = novaTela(), g = c.getContext('2d'), r = rng(s);
-  const base = escura ? ['#55555e', '#4c4c55', '#5f5f68', '#45454d', '#686871'] : ['#808080', '#767676', '#8a8a8a', '#6d6d6d', '#959595'];
-  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) pinta(g, x, y, escolhe(r, base, [5, 4, 3, 2, 1]));
-  const risco = escura ? '#393940' : '#5e5e5e', luz = escura ? '#74747d' : '#a2a2a2';
-  for (let k = 0; k < 6; k++){
-    let x = r() * 16 | 0, y = r() * 16 | 0; const dx = r() < .5 ? 1 : -1, n = 2 + (r() * 3 | 0);
-    for (let i = 0; i < n; i++){ pinta(g, x, y, risco); x += r() < .7 ? dx : 0; y += r() < .5 ? 1 : 0; if (x < 0 || x > 15 || y > 15) break; }
+  const pal = tipo === 'funda' ? ['#3a3a44', '#44444f', '#4e4e59', '#585864', '#63636f', '#6e6e7a']
+            : tipo === 'base' ? ['#1c1c1c', '#2d2d2d', '#3f3f3f', '#555555', '#2a2a2a', '#6b6b6b']
+            : ['#5c5c5c', '#686868', '#747474', '#7f7f7f', '#8a8a8a', '#979797'];
+  campo(g, r, pal, tipo === 'base' ? [.15, .25, .6] : [.4, .35, .25]);
+  if (tipo !== 'base'){
+    const risco = tipo === 'funda' ? '#2c2c34' : '#4c4c4c', luz = tipo === 'funda' ? '#767682' : '#a4a4a4';
+    for (let k = 0; k < 5; k++){ // rachaduras "talhadas"
+      let x = r() * 16 | 0, y = r() * 16 | 0; const dx = r() < .5 ? 1 : -1, n = 3 + (r() * 3 | 0);
+      for (let i = 0; i < n; i++){
+        pinta(g, x, y, risco); if (y + 1 < 16) pinta(g, x, y + 1, luz);
+        x += dx; if (r() < .35) y++; if (x < 0 || x > 15 || y > 14) break;
+      }
+    }
   }
-  for (let k = 0; k < 6; k++){ const x = r() * 15 | 0, y = r() * 15 | 0; pinta(g, x, y, luz); if (r() < .5) pinta(g, x + 1, y, luz); }
   return c;
 }
-function texMinerio(s, cores){
+function texMinerio(s, [esc, cor, luz]){
   const c = texPedra(s), g = c.getContext('2d'), r = rng(s * 13 + 1);
-  for (let k = 0; k < 4; k++){
-    const cx = 2 + r() * 11 | 0, cy = 2 + r() * 11 | 0;
-    const pts = [[0,0],[1,0],[0,1],[1,1],[r()<.5?2:-1, r()<.5?0:1]];
-    pts.forEach(([dx, dy]) => { pinta(g, cx + dx + 1, cy + dy + 1, cores[2]); });
-    pts.forEach(([dx, dy], i) => pinta(g, cx + dx, cy + dy, i === 0 ? cores[1] : cores[0]));
+  const formas = [[[0,0],[1,0],[0,1],[1,1]], [[0,0],[1,0],[2,0],[1,1]], [[1,0],[0,1],[1,1],[2,1]], [[0,0],[1,0],[1,1]]];
+  const centros = [[2, 2], [9, 3], [4, 9], [11, 10], [7, 6]].filter(() => r() < .85);
+  for (const [cx, cy] of centros){
+    const f = formas[r() * formas.length | 0];
+    f.forEach(([dx, dy]) => pinta(g, cx + dx + 1, cy + dy + 1, esc));
+    f.forEach(([dx, dy]) => pinta(g, cx + dx, cy + dy, cor));
+    pinta(g, cx + f[0][0], cy + f[0][1], luz);
   }
   return c;
 }
 function texTronco(s){
   const c = novaTela(), g = c.getContext('2d'), r = rng(s);
-  const tons = ['#6b5232', '#5c4529', '#7a5f3b', '#4d3920', '#836840'];
+  const tons = ['#4a3620', '#57402a', '#654b31', '#73573a', '#806243'];
+  const sulcos = [0, 4 + (r() * 2 | 0), 9 + (r() * 2 | 0), 13 + (r() * 2 | 0)];
   for (let x = 0; x < 16; x++){
-    let cor = tons[r() * tons.length | 0];
-    for (let y = 0; y < 16; y++){ if (r() < .22) cor = tons[r() * tons.length | 0]; pinta(g, x, y, cor); }
+    const sulco = sulcos.includes(x), base = sulco ? 0 : 1 + (r() * 3 | 0);
+    for (let y = 0; y < 16; y++){
+      let t = base + (r() < .2 ? (r() < .5 ? 1 : -1) : 0);
+      if (sulco) t = r() < .8 ? 0 : 1;
+      pinta(g, x, y, tons[Math.max(0, Math.min(4, t))]);
+    }
   }
-  for (let k = 0; k < 4; k++){ const x = r() * 16 | 0, y = r() * 13 | 0; for (let i = 0; i < 3; i++) pinta(g, x, y + i, '#3b2b17'); }
-  pinta(g, 0, 0, '#4d3920');
+  for (let k = 0; k < 3; k++){ const x = 1 + r() * 13 | 0, y = r() * 12 | 0; pinta(g, x, y, '#3a2a18'); pinta(g, x, y + 1, '#3a2a18'); pinta(g, x + 1, y + 2, '#806243'); }
   return c;
 }
 function texFolhas(s){
-  const c = novaTela(), g = c.getContext('2d'), r = rng(s);
+  const c = novaTela(), g = c.getContext('2d'), r = rng(s), n = ruido(r, 4);
+  const cores = ['#225416', '#2b661c', '#347823', '#3d8a2a', '#489c32', '#55ad3b'];
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++){
-    if (r() < .13) continue; // buraquinhos
-    pinta(g, x, y, escolhe(r, ['#3f8a2c', '#347523', '#4c9c35', '#2a6119', '#5aac40'], [5, 4, 3, 2, 1]));
+    const v = n(x, y) * .6 + r() * .4;
+    if (v < .2 && r() < .7) continue; // buracos onde aparece o céu
+    pinta(g, x, y, faixa(v, cores));
   }
   return c;
 }
 function texGraminha(s){
   const c = novaTela(), g = c.getContext('2d'), r = rng(s);
-  for (let k = 0; k < 7; k++){
-    let x = 2 + r() * 12 | 0; const alto = 5 + r() * 8 | 0;
-    for (let i = 0; i < alto; i++){ pinta(g, x, 15 - i, i > alto - 3 ? '#7cc455' : (r() < .5 ? '#559435' : '#62a83f')); if (r() < .25) x += r() < .5 ? 1 : -1; }
+  for (let k = 0; k < 8; k++){
+    let x = 2 + r() * 12 | 0; const alto = 4 + r() * 9 | 0;
+    for (let i = 0; i < alto; i++){ pinta(g, x, 15 - i, i > alto - 3 ? '#86d057' : (r() < .5 ? '#4f8f2e' : '#5ba035')); if (r() < .3) x += r() < .5 ? 1 : -1; x = Math.max(0, Math.min(15, x)); }
   }
   return c;
 }
-function texFlor(cor, miolo){
+function texFlor(cor, miolo, escura){
   const c = novaTela(), g = c.getContext('2d');
-  for (let y = 8; y < 16; y++) pinta(g, 7, y, '#3f8a2c');
-  pinta(g, 8, 12, '#4c9c35'); pinta(g, 9, 11, '#4c9c35'); pinta(g, 6, 13, '#4c9c35');
-  [[7,4],[6,5],[8,5],[7,6],[6,6],[8,6],[7,7],[5,5],[9,5]].forEach(([x, y]) => pinta(g, x, y, cor));
+  for (let y = 8; y < 16; y++) pinta(g, 7, y, '#3d8a2a');
+  [[8,12],[9,11],[6,13],[5,12]].forEach(([x, y]) => pinta(g, x, y, '#55ad3b'));
+  [[7,3],[6,4],[8,4],[5,5],[9,5],[6,6],[8,6],[7,7]].forEach(([x, y]) => pinta(g, x, y, cor));
+  [[6,5],[8,5],[7,4],[7,6]].forEach(([x, y]) => pinta(g, x, y, escura));
   pinta(g, 7, 5, miolo);
   return c;
 }
 function texTocha(){
   const c = novaTela(), g = c.getContext('2d');
-  for (let y = 7; y < 16; y++){ pinta(g, 7, y, '#7a5a34'); pinta(g, 8, y, '#5c4326'); }
-  [[7,5,'#ffe873'],[8,5,'#ffd23f'],[7,6,'#ffb52e'],[8,6,'#ff9a1f'],[7,4,'#fff6c2'],[8,4,'#ffe873']].forEach(([x, y, k]) => pinta(g, x, y, k));
+  for (let y = 7; y < 16; y++){ pinta(g, 7, y, '#8a6a3e'); pinta(g, 8, y, '#5c4326'); }
+  [[7,6,'#ffb52e'],[8,6,'#ff8a1f'],[7,5,'#ffe873'],[8,5,'#ffd23f'],[7,4,'#fff6c2'],[8,4,'#ffe873'],[7,3,'#fffbe6']].forEach(([x, y, k]) => pinta(g, x, y, k));
   return c;
 }
 function texRachadura(etapa){
   const c = novaTela(), g = c.getContext('2d'), r = rng(99);
-  g.fillStyle = 'rgba(0,0,0,.55)';
-  const linhas = 2 + etapa * 2;
-  for (let k = 0; k < linhas; k++){
-    let x = 7 + (r() * 3 | 0), y = 7 + (r() * 3 | 0); const dx = r() < .5 ? 1 : -1, dy = r() < .5 ? 1 : -1, n = 2 + etapa + (r() * 3 | 0);
-    for (let i = 0; i < n; i++){ g.fillRect(x, y, 1, 1); if (r() < .6) x += dx; else y += dy; if (x < 0 || y < 0 || x > 15 || y > 15) break; }
+  const ramos = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]];
+  for (let k = 0; k < 2 + etapa * 2; k++){
+    let x = 7 + (r() * 2 | 0), y = 7 + (r() * 2 | 0); const [dx, dy] = ramos[k % 8], n = 2 + etapa * 1.6 + r() * 2;
+    for (let i = 0; i < n; i++){
+      g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x, y, 1, 1);
+      g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x + 1, y + 1, 1, 1);
+      if (r() < .65){ x += dx; y += dy; } else if (r() < .5) x += dy || 1; else y += dx || 1;
+      if (x < 0 || y < 0 || x > 15 || y > 15) break;
+    }
   }
   return c;
 }
@@ -326,15 +367,22 @@ function texSol(){
 
 const TEX = {
   grama: [1, 2, 3].map(texGramaLado), terra: [4, 5, 6].map(texTerra), pedra: [7, 8, 9].map(s => texPedra(s)),
-  funda: [10, 11].map(s => texPedra(s, true)),
-  ciano: [texMinerio(12, ['#3fe0ef', '#c9fbff', '#1e6f78'])], roxo: [texMinerio(13, ['#b06cff', '#ead6ff', '#4e2a7a'])],
-  carvao: [texMinerio(14, ['#2b2b2b', '#4a4a4a', '#1a1a1a'])],
+  funda: [10, 11].map(s => texPedra(s, 'funda')), base: [23, 24].map(s => texPedra(s, 'base')),
+  ciano: [12, 25].map(s => texMinerio(s, ['#155a63', '#38d6e8', '#c9fbff'])), roxo: [13, 26].map(s => texMinerio(s, ['#3e1f66', '#a663f5', '#ead6ff'])),
+  carvao: [14, 27].map(s => texMinerio(s, ['#121212', '#2e2e2e', '#555555'])), ouro: [28].map(s => texMinerio(s, ['#7a5a10', '#f5c542', '#fff3b0'])),
   tronco: [15, 16].map(texTronco), folhas: [17, 18, 19].map(texFolhas),
+  graminha: [20, 21, 22].map(texGraminha),
+  flor: [texFlor('#e23b3b', '#ffd84a', '#a82020'), texFlor('#ffd84a', '#f08a1a', '#c99a10'), texFlor('#b06cff', '#ffffff', '#7a3fc4')],
+  tocha: [texTocha()],
 };
-const SPRITES = {
-  graminha: [20, 21, 22].map(texGraminha), flores: [texFlor('#e23b3b', '#ffd84a'), texFlor('#ffd84a', '#f08a1a'), texFlor('#b06cff', '#fff')],
-  tocha: texTocha(), rachas: [0, 1, 2, 3, 4].map(texRachadura), lua: texLua(), sol: texSol(),
-};
+const SPRITES = { rachas: [0, 1, 2, 3, 4].map(texRachadura), lua: texLua(), sol: texSol() };
+// cores de cada bloco (para os pedacinhos quando quebra)
+const CORES_BLOCO = {};
+for (const [k, l] of Object.entries(TEX)){
+  const d = l[0].getContext('2d').getImageData(0, 0, 16, 16).data, cs = [];
+  for (let i = 0; i < 24; i++){ const p = ((Math.random() * 256) | 0) * 4; if (d[p + 3] > 200) cs.push(`rgb(${d[p]},${d[p + 1]},${d[p + 2]})`); }
+  CORES_BLOCO[k] = cs.length ? cs : ['#777'];
+}
 
 /* bloco do logo: grama em cima, terra dos lados */
 const cubo = document.getElementById('cubo');
@@ -401,14 +449,17 @@ addEventListener('pointerdown', e => {
 });
 
 
-/* ---------- mundo de blocos animado (fundo) ----------
+/* ---------- mundo de blocos animado e interativo (fundo) ----------
+   Tudo roda só no aparelho de quem abriu: nada é salvo. Saiu e entrou de novo = mundo novo.
    O céu segue o horário de quem abre a página.
    Para testar outro horário: ?hora=18.5   |   para ver o dia passando rápido: ?demo */
 const cv = document.getElementById('mundo'), ctx = cv.getContext('2d');
 const Q = new URLSearchParams(location.search);
 const HORA_FIXA = Q.has('hora') ? parseFloat(Q.get('hora')) : null, DEMO = Q.has('demo');
-let W, H, B, estrelas, nuvens, particulas, cacos, camadas, perto;
+let W, H, B, G, estrelas, nuvens, particulas, cacos, itens, textos, fundos, mundo;
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+const mod = (a, n) => ((a % n) + n) % n;
+const sorteia = l => l[Math.random() * l.length | 0];
 
 /* ---- cores e horário ---- */
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -445,58 +496,94 @@ function atualizaTintas(hora, horizonte, noite){
   const chave = (Math.round(hora * 40) / 40).toFixed(3);
   if (chave === chaveTinta) return; chaveTinta = chave;
   const escuro = '#0b0b2e', nevoa = mixHex(horizonte, escuro, noite * .5);
-  const conf = { perto: [escuro, noite * .55], meio: [nevoa, .32 + noite * .25], longe: [nevoa, .62 + noite * .15] };
+  const conf = { perto: [escuro, noite * .55], parede: [mixHex('#000000', escuro, noite), .55 + noite * .2], meio: [nevoa, .32 + noite * .25], longe: [nevoa, .62 + noite * .15] };
   tinta = {};
   for (const [nome, [cor, a]] of Object.entries(conf)){
     tinta[nome] = {};
-    for (const [k, lista] of Object.entries(TEX)) tinta[nome][k] = lista.map(t => tinge(t, cor, a));
-    tinta[nome].graminha = SPRITES.graminha.map(t => tinge(t, cor, a));
-    tinta[nome].flores = SPRITES.flores.map(t => tinge(t, cor, a));
-    tinta[nome].tocha = [tinge(SPRITES.tocha, cor, a * .3)];
+    for (const [k, lista] of Object.entries(TEX)) tinta[nome][k] = lista.map(t => tinge(t, cor, k === 'tocha' ? a * .3 : a));
   }
 }
 const pega = (camada, nome, n) => { const l = tinta[camada][nome]; return l[n % l.length]; };
 const img = (im, x, y, w = B, h = B) => ctx.drawImage(im, Math.floor(x), Math.floor(y), Math.ceil(w), Math.ceil(h));
 
-/* ---- terreno ---- */
-function camada(L, base, amp, k1, k2, fase){
+/* ---- montanhas do fundo (só enfeite) ---- */
+function alturas(L, base, amp, k1, k2, fase){
   return Array.from({ length: L }, (_, i) =>
     Math.max(3, Math.round(base + amp * (Math.sin(2 * Math.PI * k1 * i / L + fase) + .55 * Math.sin(2 * Math.PI * k2 * i / L + fase * 2.3)))));
 }
 const temArvore = (idx, sem) => hash(idx, sem) < .12 && hash(idx - 1, sem) >= .12 && hash(idx - 2, sem) >= .12 && hash(idx - 3, sem) >= .12;
-const pertoDeArvore = (idx, sem) => [-2, -1, 0, 1, 2].some(d => temArvore(idx + d, sem));
-
-function monta(){
-  const d = Math.min(devicePixelRatio || 1, 3);
-  W = innerWidth; H = innerHeight;
-  cv.width = Math.round(W * d); cv.height = Math.round(H * d); ctx.setTransform(d, 0, 0, d, 0, 0);
-  ctx.imageSmoothingEnabled = false;
-  B = W < 600 ? 22 : 30;
-  const L = Math.ceil(W / B) * 2 + 10, alto = H / B;
-  camadas = [
-    { h: camada(L, alto * .32, alto * .07, 2, 5, 1.1), v: .18, tipo: 'longe' },
-    { h: camada(L, alto * .22, alto * .05, 3, 7, 2.4), v: .45, tipo: 'meio' },
-    { h: camada(L, alto * .17, alto * .03, 4, 9, .7), v: 1,   tipo: 'perto' },
-  ];
-  camadas.forEach(c => { c.L = L; c.minado = {}; });
-  perto = camadas[2];
-  estrelas = Array.from({ length: Math.round(W * H / 4500) }, () =>
-    ({ x: Math.random() * W, y: Math.random() * H * .7, s: Math.random() < .15 ? 3 : 2, f: Math.random() * 6, v: .6 + Math.random() * 1.8 }));
-  nuvens = Array.from({ length: 5 }, (_, i) => {
-    const r = rng(i * 31 + 7), w = 4 + (r() * 6 | 0);
-    const forma = [Array.from({ length: w }, () => 1), Array.from({ length: w }, (_, k) => (k > 0 && k < w - 1 && r() < .75) ? 1 : 0)];
-    return { x: Math.random() * W, y: 30 + i * (H * .075), forma, v: 6 + r() * 8 };
-  });
-  particulas = []; cacos = []; chaveTinta = '';
-}
-
-function arvore(x, chao, cam, sem){
+function arvoreFundo(x, chao, cam, sem){
   for (let k = 1; k <= 4; k++) img(pega(cam, 'tronco', sem + k), x, chao - k * B);
-  const linhas = [[3, -2, 2], [4, -2, 2], [5, -1, 1], [6, -1, 1]];
-  for (const [k, a, b] of linhas) for (let c = a; c <= b; c++){
+  for (const [k, a, b] of [[3, -2, 2], [4, -2, 2], [5, -1, 1], [6, -1, 1]]) for (let c = a; c <= b; c++){
     if ((k === 6 && c !== 0 && hash(sem + c, k) < .5) || ((k === 3 || k === 4) && Math.abs(c) === 2 && hash(sem + c, k) < .3)) continue;
     img(pega(cam, 'folhas', sem + c + k), x + c * B, chao - k * B);
   }
+}
+
+/* ---- mundo da frente: grade de blocos que dá para quebrar ---- */
+const SOLIDO = new Set(['grama', 'terra', 'pedra', 'funda', 'base', 'carvao', 'ciano', 'roxo', 'ouro']);
+const DECO = new Set(['graminha', 'flor', 'tocha']);
+const TEMPO_QUEBRA = { graminha: 0, flor: 0, tocha: 0, folhas: .3, grama: .55, terra: .5, tronco: .95, pedra: 1.25, funda: 1.5, carvao: 1.5, ciano: 1.7, roxo: 1.7, ouro: 1.7, base: Infinity };
+
+function criaMundo(L, alto){
+  const h = alturas(L, alto * .17, alto * .03, 4, 9, .7), cols = [], orig = [], dono = new Map(), arvores = new Map();
+  const variante = (i, j) => (hash(i, j) * 1000) | 0;
+  for (let i = 0; i < L; i++){
+    const c = Array(h[i] + 9).fill(null);
+    for (let j = 0; j < h[i]; j++){
+      const r = hash(i, j + 500);
+      let t = j === 0 ? 'base' : j === h[i] - 1 ? 'grama' : j >= h[i] - 4 ? 'terra' : j <= 2 ? 'funda' : 'pedra';
+      if ((t === 'pedra' || t === 'funda') && r > .9) t = r < .94 ? 'carvao' : r < .965 ? 'ciano' : r < .985 ? 'roxo' : 'ouro';
+      if (j === 1 && r < .4) t = 'base';
+      c[j] = { t, v: variante(i, j) };
+    }
+    cols.push(c); orig.push(c.map(b => b && b.t));
+  }
+  const poe = (i, j, b, id) => { i = mod(i, L); if (j < cols[i].length && !cols[i][j]){ cols[i][j] = b; if (id !== undefined) dono.set(i + ',' + j, id); } };
+  for (let i = 0; i < L; i++){
+    const topo = h[i];
+    if (temArvore(i, 77)){
+      const arv = { troncos: 4, folhas: [] }; arvores.set(i, arv);
+      for (let k = 0; k < 4; k++) poe(i, topo + k, { t: 'tronco', v: variante(i, topo + k) }, i);
+      for (const [k, a, b] of [[2, -2, 2], [3, -2, 2], [4, -1, 1], [5, -1, 1]]) for (let c = a; c <= b; c++){
+        if ((k === 5 && c !== 0 && hash(i + c, k) < .5) || ((k === 2 || k === 3) && Math.abs(c) === 2 && hash(i + c, k) < .3)) continue;
+        poe(i + c, topo + k, { t: 'folhas', v: variante(i + c, topo + k) }, i); arv.folhas.push([mod(i + c, L), topo + k]);
+      }
+    }
+  }
+  for (let i = 0; i < L; i++){
+    if (cols[i][h[i]]) continue;
+    const f = hash(i, 55);
+    if (hash(i, 88) < .05) cols[i][h[i]] = { t: 'tocha', v: 0 };
+    else if (f < .25) cols[i][h[i]] = { t: 'graminha', v: variante(i, 1) };
+    else if (f < .33) cols[i][h[i]] = { t: 'flor', v: variante(i, 2) };
+  }
+  return { L, cols, orig, dono, arvores, caindo: [] };
+}
+const bl = (gi, j) => { if (j < 0) return null; const c = mundo.cols[mod(gi, mundo.L)]; return j < c.length ? c[j] : null; };
+const solido = (gi, j) => { if (j < 0) return true; const b = bl(gi, j); return !!b && SOLIDO.has(b.t); };
+const giDaTela = x => Math.floor((x + mundoX) / B);
+const telaDoGi = gi => gi * B - mundoX;
+const jDaTela = y => Math.floor((H - y) / B);
+function chaoAbaixo(gi, pes){ // topo do bloco sólido mais alto que fica abaixo dos pés
+  for (let j = Math.floor((H - pes + 3) / B) - 1; j >= 0; j--) if (solido(gi, j)) return H - (j + 1) * B;
+  return H;
+}
+function quebra(gi, j, quem){
+  const b = bl(gi, j); if (!b || b.t === 'base') return false;
+  const i = mod(gi, mundo.L), x = telaDoGi(gi), y = H - (j + 1) * B, cores = CORES_BLOCO[b.t];
+  mundo.cols[i][j] = null;
+  for (let k = 0; k < (DECO.has(b.t) ? 6 : 16); k++)
+    cacos.push({ x: x + Math.random() * B, y: y + Math.random() * B, vx: (Math.random() - .5) * B * 7, vy: -B * (2 + Math.random() * 5), vida: 1, cor: sorteia(cores), s: B / 9 + Math.random() * B / 9 });
+  if (!DECO.has(b.t) && b.t !== 'folhas') itens.push({ gx: x + B / 2 + mundoX, y: y + B / 2, vy: -B * 4, t: b.t, vida: 14, pega: false, fase: Math.random() * 6 });
+  const deco = bl(gi, j + 1); if (deco && DECO.has(deco.t) && SOLIDO.has(b.t)) quebra(gi, j + 1, quem); // flor sem chão cai junto
+  const id = mundo.dono.get(i + ',' + j); mundo.dono.delete(i + ',' + j);
+  if (b.t === 'tronco' && id !== undefined){
+    const arv = mundo.arvores.get(id);
+    if (arv && --arv.troncos <= 0) arv.folhas.forEach(([fi, fj]) => mundo.caindo.push({ i: fi, j: fj, t: .3 + Math.random() * 2.2 })); // folhas secam e caem
+  }
+  if (quem === 'mouse' && Math.abs(x + B / 2 - heroi.x) < B * 4 && heroi.estado !== 'morto' && Math.random() < .35) fala(sorteia(['Uau!', 'Eu ajudo!', 'Boa!', 'Cuidado aí!', 'Que força!']));
+  return true;
 }
 
 /* ---- astros: nascem na esquerda, se põem na direita ---- */
@@ -513,8 +600,10 @@ function brilho(x, y, raio, cor, a){
 }
 
 /* ---- personagem CTzinho (original), visto de lado ---- */
-const heroi = { estado: 'anda', tempo: 0, prox: 4, passo: 0, y: null, golpe: 0, alvo: null };
+const heroi = { x: 0, y: null, vx: 0, vy: 0, dir: 1, estado: 'anda', tempo: 0, prox: 6, passo: 0, golpe: 0, alvo: null,
+  vida: 10, dor: 0, piscar: 3, fala: null, falaT: 0, ultimoDano: -9, aceno: 0, olhaAte: 0, cabeca: 0, morteT: 0, pegou: 0 };
 const CAB = ['HHHHHHHH', 'HHHHHHHH', 'HHHHHHhS', 'HHHHSSSS', 'HHHeSSWP', 'HHHeSSSS', 'HHsSSSMS', 'hsSSSSSS'];
+const CAB_PISCA = CAB.map((l, y) => y === 4 ? 'HHHeSSss' : l);
 const TORSO = Array.from({ length: 12 }, (_, y) => y === 11 ? 'bbbb' : y === 6 ? 'cCCk' : y < 3 ? 'bRRL' : 'dRRL');
 const PERNA = Array.from({ length: 12 }, (_, y) => y >= 10 ? 'zZZy' : 'qQQw');
 const BRACO = Array.from({ length: 12 }, (_, y) => y >= 8 ? 'sSSS' : y === 7 ? 'cCCk' : 'dRRL');
@@ -523,31 +612,53 @@ const PAL0 = { H: '#3a2414', h: '#2a190d', S: '#d9a07a', s: '#b98263', e: '#c98d
   Q: '#30406c', w: '#3b4e84', q: '#273558', Z: '#4a4a52', y: '#5d5d66', z: '#38383f' };
 const PICARETA = (() => {
   const c = novaTela(), g = c.getContext('2d');
-  for (let i = 0; i < 10; i++){ pinta(g, 2 + i, 13 - i, i % 3 ? '#7a5a34' : '#5c4326'); }
-  [[7,1],[8,1],[9,1],[10,2],[11,3],[12,4],[13,5],[14,6],[14,7],[14,8],[6,1],[13,4],[9,2],[12,5]].forEach(([x, y], i) => pinta(g, x, y, i < 10 ? '#b06cff' : '#8a4ad8'));
+  for (let i = 0; i < 10; i++){ pinta(g, 2 + i, 13 - i, i % 3 ? '#8a6a3e' : '#5c4326'); }
+  [[7,1],[8,1],[9,1],[10,2],[11,3],[12,4],[13,5],[14,6],[14,7],[14,8],[6,1],[13,4],[9,2],[12,5]].forEach(([x, y], i) => pinta(g, x, y, i < 10 ? '#a663f5' : '#7a3fc4'));
   [[7,0],[8,0],[9,0],[10,1],[11,2],[15,6],[15,7]].forEach(([x, y]) => pinta(g, x, y, '#ead6ff'));
   return c;
 })();
+const CORACAO = [' xx xx ', 'xRRxRRx', 'xRWRRRx', 'xRRRRRx', ' xRRRx ', '  xRx  ', '   x   '];
 function grade(linhas, pal, ox, oy, t){
   for (let y = 0; y < linhas.length; y++) for (let x = 0; x < linhas[y].length; x++){
-    const k = linhas[y][x]; if (k === '.') continue;
+    const k = linhas[y][x]; if (k === '.' || k === ' ') continue;
     ctx.fillStyle = pal[k]; ctx.fillRect(ox + x * t, oy + y * t, t + .4, t + .4);
   }
 }
-function desenhaHeroi(cx, pes, passo, golpe, minerando, noite){
-  const t = B / 16, pal = {};
-  for (const k in PAL0) pal[k] = mixHex(PAL0[k], '#0b0b2e', noite * .5);
+function fala(txt, seg = 1.8){ heroi.fala = txt; heroi.falaT = seg; }
+const caixaHeroi = () => ({ x0: heroi.x - B * .4, x1: heroi.x + B * .4, y0: heroi.y - B * 2.1, y1: heroi.y });
+function danifica(origemX){
+  if (heroi.estado === 'morto' || agoraS - heroi.ultimoDano < .25) return;
+  heroi.ultimoDano = agoraS; heroi.vida -= 2; heroi.dor = .35;
+  const lado = heroi.x >= origemX ? 1 : -1;
+  heroi.vx = lado * B * 7; heroi.vy = -B * 7.5; heroi.dir = -lado; heroi.estado = 'anda'; heroi.alvo = null;
+  for (let k = 0; k < 6; k++) cacos.push({ x: heroi.x, y: heroi.y - B, vx: (Math.random() - .5) * B * 6, vy: -B * 4 * Math.random(), vida: .7, cor: '#d42a2a', s: B / 9 });
+  if (heroi.vida <= 0){ heroi.estado = 'morto'; heroi.morteT = 0; fala('Fui de base... 💀', 2.2); }
+  else fala(sorteia(['Ai!', 'Ei!', 'Para! 😭', 'Ouch!', 'Tá doendo!', 'Ô, calma!', 'Por quê?!']), 1.2);
+}
+function desenhaHeroi(noite){
+  const h = heroi, t = B / 16, pal = {};
+  const vermelho = h.dor > 0 ? .55 : 0;
+  for (const k in PAL0) pal[k] = mixHex(mixHex(PAL0[k], '#0b0b2e', noite * .45), '#ff1e1e', vermelho);
   const palTras = {}; for (const k in pal) palTras[k] = mixHex(pal[k], '#000000', .25);
-  const balanco = Math.sin(passo) * .6;
+  const anda = h.estado === 'anda' && Math.abs(h.vx) < 1 ? Math.sin(h.passo) : 0, bal = anda * .6;
+  const sobe = -Math.abs(Math.sin(h.passo)) * t * (anda ? 1 : 0) + (h.estado === 'olha' || h.estado === 'anda' && !anda ? Math.sin(agoraS * 2) * t * .4 : 0);
   const membro = (linhas, p, px, py, ang) => { ctx.save(); ctx.translate(px * t, py * t); ctx.rotate(ang); grade(linhas, p, -2 * t, 0, t); ctx.restore(); };
-  ctx.save(); ctx.translate(Math.round(cx), Math.round(pes));
-  membro(BRACO, palTras, 0, -23, minerando ? .2 : balanco * .8);   // braço de trás
-  membro(PERNA, palTras, 0, -12, -balanco);                         // perna de trás
-  grade(TORSO, pal, -2 * t, -24 * t, t);                            // corpo
-  membro(PERNA, pal, 0, -12, balanco);                              // perna da frente
-  grade(CAB, pal, -4 * t, -32 * t, t);                              // cabeça
-  ctx.save(); ctx.translate(0, -23 * t);                            // braço da frente
-  const ang = minerando ? -2.6 + Math.abs(Math.sin(golpe)) * 1.7 : -balanco * .8;
+  ctx.save(); ctx.translate(Math.round(h.x), Math.round(h.y));
+  if (h.estado === 'morto') ctx.rotate(-Math.min(1, h.morteT / .35) * Math.PI / 2 * h.dir);
+  ctx.scale(h.dir, 1);
+  const minerando = h.estado === 'minera';
+  membro(BRACO, palTras, 0, -23 + sobe / t, minerando ? .2 : bal * .8);
+  membro(PERNA, palTras, 0, -12, -bal);
+  ctx.translate(0, sobe);
+  grade(TORSO, pal, -2 * t, -24 * t, t);
+  membro(PERNA, pal, 0, -12 - sobe / t, bal);
+  ctx.save(); ctx.translate(0, -24 * t); ctx.rotate(h.cabeca);
+  grade(h.piscar < .12 || h.estado === 'morto' ? CAB_PISCA : CAB, pal, -4 * t, -8 * t, t); ctx.restore();
+  ctx.save(); ctx.translate(0, -23 * t);
+  let ang = -bal * .8;
+  if (minerando) ang = -2.6 + Math.abs(Math.sin(h.golpe)) * 1.7;
+  else if (h.aceno > 0) ang = -2.9 + Math.sin(agoraS * 14) * .35;
+  else if (h.estado === 'morto') ang = -.4;
   ctx.rotate(ang);
   if (minerando){
     ctx.save(); ctx.translate(0, 11 * t); ctx.rotate(Math.PI * .75);
@@ -557,11 +668,88 @@ function desenhaHeroi(cx, pes, passo, golpe, minerando, noite){
   grade(BRACO, pal, -2 * t, 0, t);
   ctx.restore();
   ctx.restore();
+
+  // corações (aparecem quando ele leva dano)
+  const mostra = Math.max(0, 1 - (agoraS - h.ultimoDano - 2.5));
+  if (mostra > 0 && h.estado !== 'morto'){
+    const tc = Math.max(1.5, B / 14), larg = 5 * 8 * tc, x0 = h.x - larg / 2, y0 = h.y - B * 2.55 - 8 * tc;
+    ctx.globalAlpha = Math.min(1, mostra);
+    for (let k = 0; k < 5; k++){
+      const cheio = h.vida >= (k + 1) * 2 ? 2 : h.vida >= k * 2 + 1 ? 1 : 0;
+      const pc = { x: '#1a0b0b', R: cheio ? '#e0242c' : '#4a1d1d', W: cheio ? '#ffb3b3' : '#5e2a2a' };
+      grade(CORACAO, pc, x0 + k * 8 * tc, y0, tc);
+      if (cheio === 1){ ctx.fillStyle = '#4a1d1d'; ctx.fillRect(x0 + k * 8 * tc + 3.5 * tc, y0 + tc, 3 * tc, 4.6 * tc); }
+    }
+    ctx.globalAlpha = 1;
+  }
+  // balão de fala
+  if (h.fala && h.falaT > 0){
+    ctx.font = `700 ${Math.round(Math.max(13, B * .62))}px "Pixelify Sans", monospace`;
+    const tw = ctx.measureText(h.fala).width, pad = 7, bw = tw + pad * 2, bh = Math.max(13, B * .62) + 10;
+    let bx = h.x - bw / 2; bx = Math.max(6, Math.min(W - bw - 6, bx));
+    const by = h.y - B * 2.4 - bh - (mostra > 0 ? B * .6 : 0) - Math.max(0, .15 - (1.8 - h.falaT)) * 40;
+    ctx.globalAlpha = Math.min(1, h.falaT * 4);
+    ctx.fillStyle = '#141018'; ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+    ctx.fillStyle = '#fff'; ctx.fillRect(bx, by, bw, bh);
+    ctx.fillStyle = '#141018'; ctx.fillRect(h.x - 4, by + bh + 2, 8, 4); ctx.fillStyle = '#fff'; ctx.fillRect(h.x - 2, by + bh, 4, 4);
+    ctx.fillStyle = '#1b1530'; ctx.textBaseline = 'middle'; ctx.fillText(h.fala, bx + pad, by + bh / 2 + 1);
+    ctx.globalAlpha = 1;
+  }
 }
 
-let ant = performance.now(), mundoX = 0;
+/* ---- mouse / dedo ---- */
+const ponteiro = { x: -1, y: -1, dentro: false, apertado: false, alvo: null, prog: 0 };
+const ehInterface = el => el && el.closest && el.closest('a,button,#morte,.links');
+addEventListener('pointermove', e => {
+  ponteiro.x = e.clientX; ponteiro.y = e.clientY; ponteiro.dentro = true;
+  const c = caixaHeroi();
+  if (e.pointerType === 'mouse' && !ponteiro.apertado && heroi.estado !== 'morto' && e.clientX > c.x0 && e.clientX < c.x1 && e.clientY > c.y0 && e.clientY < c.y1){
+    if (heroi.aceno <= 0 && agoraS - heroi.ultimoDano > 2){ heroi.aceno = 1.6; heroi.olhaAte = agoraS + 1.6; if (!heroi.fala || heroi.falaT <= 0) fala(sorteia(['Oi! 👋', 'Eae!', 'Salve!', 'Bem-vindo!'])); }
+  }
+});
+addEventListener('pointerleave', () => { ponteiro.dentro = false; });
+addEventListener('pointerdown', e => {
+  if (ehInterface(e.target)) return;
+  ponteiro.x = e.clientX; ponteiro.y = e.clientY;
+  const c = caixaHeroi();
+  if (heroi.estado !== 'morto' && e.clientX > c.x0 - 6 && e.clientX < c.x1 + 6 && e.clientY > c.y0 - 6 && e.clientY < c.y1 + 4){ danifica(e.clientX); return; }
+  ponteiro.apertado = true; ponteiro.alvo = null; ponteiro.prog = 0;
+});
+const solta = () => { ponteiro.apertado = false; ponteiro.alvo = null; ponteiro.prog = 0; };
+addEventListener('pointerup', solta); addEventListener('pointercancel', solta); addEventListener('blur', solta);
+addEventListener('contextmenu', e => { if (!ehInterface(e.target)) e.preventDefault(); });
+// cursor de picareta
+const curC = novaTela(32, 32); curC.getContext('2d').imageSmoothingEnabled = false; curC.getContext('2d').drawImage(PICARETA, 0, 0, 32, 32);
+document.body.style.cursor = `url(${curC.toDataURL()}) 6 26, crosshair`;
+document.body.style.userSelect = 'none'; document.body.style.webkitUserSelect = 'none'; document.body.style.webkitTouchCallout = 'none';
+
+function monta(){
+  const d = Math.min(devicePixelRatio || 1, 3);
+  W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * d); cv.height = Math.round(H * d); ctx.setTransform(d, 0, 0, d, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  B = W < 600 ? 24 : 32; G = B * 55;
+  const L = Math.ceil(W / B) * 2 + 12, alto = H / B;
+  fundos = [
+    { h: alturas(L, alto * .34, alto * .07, 2, 5, 1.1), v: .18, tipo: 'longe', L },
+    { h: alturas(L, alto * .24, alto * .05, 3, 7, 2.4), v: .45, tipo: 'meio', L },
+  ];
+  mundo = criaMundo(L, alto);
+  estrelas = Array.from({ length: Math.round(W * H / 4500) }, () =>
+    ({ x: Math.random() * W, y: Math.random() * H * .7, s: Math.random() < .15 ? 3 : 2, f: Math.random() * 6, v: .6 + Math.random() * 1.8 }));
+  nuvens = Array.from({ length: 5 }, (_, i) => {
+    const r = rng(i * 31 + 7), w = 4 + (r() * 6 | 0);
+    const forma = [Array.from({ length: w }, () => 1), Array.from({ length: w }, (_, k) => (k > 0 && k < w - 1 && r() < .75) ? 1 : 0)];
+    return { x: Math.random() * W, y: 30 + i * (H * .075), forma, v: 6 + r() * 8 };
+  });
+  particulas = []; cacos = []; itens = []; textos = []; chaveTinta = '';
+  heroi.x = alvoX(); heroi.y = null; heroi.vx = heroi.vy = 0; heroi.estado = 'anda'; heroi.vida = 10;
+}
+const alvoX = () => Math.max(50, W * (W < 600 ? .15 : .2));
+
+let ant = performance.now(), mundoX = 0, agoraS = 0;
 function desenha(agora){
-  agora = agora ?? performance.now();
+  agora = agora ?? performance.now(); agoraS = agora / 1000;
   const dt = Math.min(.05, (agora - ant) / 1000); ant = agora;
   const hora = horaAgora(), dia = luzDia(hora), noite = 1 - dia;
   const [cima, horiz] = ceuEm(hora);
@@ -570,27 +758,21 @@ function desenha(agora){
   const ceu = ctx.createLinearGradient(0, 0, 0, H);
   ceu.addColorStop(0, cima); ceu.addColorStop(.78, horiz); ceu.addColorStop(1, horiz);
   ctx.fillStyle = ceu; ctx.fillRect(0, 0, W, H);
-
   if (noite > .02) for (const s of estrelas){
     s.f += s.v * dt; ctx.globalAlpha = noite * (.45 + Math.sin(s.f) * .45);
     ctx.fillStyle = s.s > 2 ? '#b8f6ff' : '#fff'; ctx.fillRect(s.x | 0, s.y | 0, s.s, s.s);
   }
   ctx.globalAlpha = 1;
 
-  // sol (5:30 → 19:00) e lua (18:30 → 6:00), sempre da esquerda para a direita
-  const tamSol = B * 2.4, tamLua = B * 2;
+  const tamSol = B * 2.2, tamLua = B * 1.8;
   astro((hora - 5.5) / 13.5, tamSol, (x, y, p) => {
     const baixo = 1 - Math.sin(Math.PI * p);
     brilho(x + tamSol / 2, y + tamSol / 2, tamSol * 3, mixHex('#ffe27a', '#ff5a2a', baixo), .55);
     img(SPRITES.sol, x, y, tamSol, tamSol);
     if (baixo > .3){ ctx.globalAlpha = (baixo - .3) * .8; ctx.fillStyle = '#ff7a30'; ctx.fillRect(x, y, tamSol, tamSol); ctx.globalAlpha = 1; }
   });
-  astro(((hora - 18.5 + 24) % 24) / 11.5, tamLua, (x, y) => {
-    brilho(x + tamLua / 2, y + tamLua / 2, tamLua * 2.2, '#fff8d6', .22);
-    img(SPRITES.lua, x, y, tamLua, tamLua);
-  });
+  astro(((hora - 18.5 + 24) % 24) / 11.5, tamLua, (x, y) => { brilho(x + tamLua / 2, y + tamLua / 2, tamLua * 2.2, '#fff8d6', .22); img(SPRITES.lua, x, y, tamLua, tamLua); });
 
-  // nuvens chapadas
   const cel = B * 1.3;
   for (const n of nuvens){
     n.x += n.v * dt; if (n.x > W + 20) n.x = -n.forma[0].length * cel;
@@ -601,43 +783,63 @@ function desenha(agora){
     }));
   }
 
-  if (heroi.estado === 'anda') mundoX += 40 * dt;
+  // montanhas de trás (parallax)
+  for (const c of fundos){
+    const cam = c.tipo, desl = mundoX * c.v, ini = Math.floor(desl / B), frac = desl - ini * B, arvs = [];
+    for (let i = -3; i <= Math.ceil(W / B) + 3; i++){
+      const idx = mod(ini + i, c.L), h = c.h[idx], x = i * B - frac;
+      for (let j = 0; j < h; j++) img(pega(cam, j === h - 1 ? 'grama' : j >= h - 4 ? 'terra' : 'pedra', (hash(idx, j) * 1000) | 0), x, H - (j + 1) * B);
+      if (cam === 'meio' && temArvore(idx, 31)) arvs.push([x, H - h * B, idx]);
+    }
+    arvs.forEach(([x, chao, idx]) => arvoreFundo(x, chao, cam, idx));
+  }
 
-  const cxHeroi = Math.max(40, W * (W < 600 ? .14 : .2));
-  let infoHeroi = null;
-  const tochas = [];
-  for (const c of camadas){
-    const cam = c.tipo, desl = mundoX * c.v, ini = Math.floor(desl / B), frac = desl - ini * B;
-    const n = Math.ceil(W / B) + 3, extras = [];
-    for (let i = -3; i <= n; i++){
-      const idx = ((ini + i) % c.L + c.L) % c.L, h = c.h[idx], x = i * B - frac;
-      for (let j = 0; j < h; j++){
-        const y = H - (j + 1) * B, r = hash(idx, j), v = (r * 1000) | 0;
-        let nome;
-        if (j === h - 1) nome = c.minado[idx] ? 'terra' : 'grama';
-        else if (j >= h - 4) nome = 'terra';
-        else if (j <= 1) nome = 'funda';
-        else nome = 'pedra';
-        if (cam === 'perto' && (nome === 'pedra' || nome === 'funda') && r > .93) nome = r < .955 ? 'carvao' : r < .978 ? 'ciano' : 'roxo';
-        img(pega(cam, nome, v), x, y);
-        if (cam === 'perto' && j < h - 1){ ctx.fillStyle = `rgba(0,0,0,${Math.min(.38, (h - 1 - j) * .07)})`; ctx.fillRect(Math.floor(x), Math.floor(y), Math.ceil(B), Math.ceil(B)); }
+  // mundo da frente
+  const giIni = Math.floor(mundoX / B) - 1, giFim = Math.floor((mundoX + W) / B) + 1, tochas = [];
+  for (let gi = giIni; gi <= giFim; gi++){
+    const i = mod(gi, mundo.L), col = mundo.cols[i], orig = mundo.orig[i], x = telaDoGi(gi);
+    let acima = 0; // quantos blocos sólidos tem em cima (para a sombra)
+    for (let j = col.length - 1; j >= 0; j--){
+      const b = col[j], y = H - (j + 1) * B;
+      if (!b){
+        if (orig[j] && SOLIDO.has(orig[j])) img(pega('parede', orig[j], hash(i, j) * 1000 | 0), x, y); // fundo da caverna cavada
+        acima = 0;
+        continue;
       }
-      const chao = H - h * B;
-      if (cam !== 'longe' && temArvore(idx, cam === 'perto' ? 77 : 31)) extras.push(['arvore', x, chao, idx]);
-      else if (cam === 'perto' && !c.minado[idx]){
-        const f = hash(idx, 55);
-        if (hash(idx, 88) < .05) { extras.push(['tocha', x, chao]); tochas.push([x + B / 2, chao - B * .6]); }
-        else if (f < .22) extras.push(['graminha', x, chao, idx]);
-        else if (f < .3) extras.push(['flor', x, chao, idx]);
+      img(pega('perto', b.t, b.v), x, y);
+      if (b.t === 'tocha') tochas.push([x + B / 2, y + B * .3]);
+      if (SOLIDO.has(b.t)){
+        if (acima > 0){ ctx.fillStyle = `rgba(0,0,0,${Math.min(.5, acima * .085)})`; ctx.fillRect(Math.floor(x), Math.floor(y), Math.ceil(B), Math.ceil(B)); }
+        else if (b.t !== 'grama'){ ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.fillRect(Math.floor(x), Math.floor(y), Math.ceil(B), Math.max(1, B / 16)); }
+        if (!solido(gi - 1, j)){ ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(Math.floor(x), Math.floor(y), Math.max(1, B / 16), Math.ceil(B)); }
+        acima++;
       }
-      if (cam === 'perto' && x <= cxHeroi && cxHeroi < x + B) infoHeroi = { idx, frente: (idx + 1) % c.L, xFrente: x + B };
     }
-    for (const [tipo, x, chao, idx] of extras){
-      if (tipo === 'arvore') arvore(x, chao, cam, idx);
-      else if (tipo === 'tocha') img(pega(cam, 'tocha', 0), x, chao - B);
-      else if (tipo === 'graminha') img(pega(cam, 'graminha', idx), x, chao - B);
-      else img(pega(cam, 'flores', idx), x, chao - B);
+  }
+  // folhas de árvore sem tronco caindo
+  for (let k = mundo.caindo.length - 1; k >= 0; k--){
+    const f = mundo.caindo[k]; f.t -= dt;
+    if (f.t <= 0){
+      mundo.caindo.splice(k, 1);
+      const b = mundo.cols[f.i][f.j];
+      if (b && b.t === 'folhas'){ const base = Math.floor(mundoX / B), gi = base + mod(f.i - base, mundo.L); quebra(gi, f.j, 'sozinho'); }
     }
+  }
+
+  // bloco que o mouse está quebrando
+  if (ponteiro.apertado && heroi){
+    const gi = giDaTela(ponteiro.x), j = jDaTela(ponteiro.y), b = bl(gi, j);
+    if (!ponteiro.alvo || ponteiro.alvo.gi !== gi || ponteiro.alvo.j !== j){ ponteiro.alvo = { gi, j }; ponteiro.prog = 0; }
+    if (b && b.t !== 'base'){
+      ponteiro.prog += dt;
+      const tq = TEMPO_QUEBRA[b.t] ?? 1, x = telaDoGi(gi), y = H - (j + 1) * B;
+      if (tq > 0){ img(SPRITES.rachas[Math.min(4, Math.floor(ponteiro.prog / tq * 5))], x, y); ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, B - 2, B - 2); }
+      if (ponteiro.prog >= tq){ quebra(gi, j, 'mouse'); ponteiro.prog = 0; }
+    }
+    heroi.olhaAte = agoraS + 1.2;
+  } else if (ponteiro.dentro && ponteiro.x >= 0 && !ehInterface(document.elementFromPoint(ponteiro.x, ponteiro.y))){
+    const gi = giDaTela(ponteiro.x), j = jDaTela(ponteiro.y), b = bl(gi, j);
+    if (b && b.t !== 'base'){ const x = telaDoGi(gi), y = H - (j + 1) * B; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, B - 2, B - 2); }
   }
 
   // luz das tochas à noite
@@ -647,35 +849,42 @@ function desenha(agora){
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  // herói: anda, às vezes para e quebra o bloco da frente
-  if (infoHeroi){
-    const alvoChao = H - perto.h[infoHeroi.idx] * B;
-    heroi.y = heroi.y === null ? alvoChao : heroi.y + (alvoChao - heroi.y) * Math.min(1, dt * 12);
-    heroi.tempo += dt;
-    if (heroi.estado === 'anda'){
-      heroi.passo += dt * 9;
-      const fr = infoHeroi.frente;
-      if (heroi.tempo > heroi.prox && !pertoDeArvore(fr, 77) && perto.h[fr] > 4){
-        heroi.estado = 'minera'; heroi.tempo = 0; heroi.alvo = fr; heroi.golpe = 0;
-      }
+  atualizaHeroi(dt);
+  desenhaHeroi(noite);
+
+  // itens que caem dos blocos (o CTzinho pega quando passa perto)
+  for (let k = itens.length - 1; k >= 0; k--){
+    const it = itens[k]; it.vida -= dt;
+    let x = it.gx - mundoX;
+    if (it.pega){
+      it.gx += (heroi.x + mundoX - it.gx) * Math.min(1, dt * 12); it.y += (heroi.y - B - it.y) * Math.min(1, dt * 12);
+      if (Math.abs(heroi.x + mundoX - it.gx) < 4){ itens.splice(k, 1); textos.push({ x: heroi.x, y: heroi.y - B * 2.3, txt: '+1', t: 1 }); heroi.pegou++; continue; }
     } else {
-      heroi.passo = 0; heroi.golpe += dt * 8;
-      const fr = heroi.alvo, h = perto.h[fr], xb = infoHeroi.xFrente, yb = H - h * B;
-      img(SPRITES.rachas[Math.min(4, Math.floor(heroi.tempo / 2.4 * 5))], xb, yb);
-      if (heroi.tempo > 2.4){
-        const cores = perto.minado[fr] ? ['#8a6142', '#6a4930', '#a37b58'] : ['#62a83f', '#8a6142', '#4b862e', '#7a5438'];
-        for (let k = 0; k < 18; k++) cacos.push({ x: xb + Math.random() * B, y: yb + Math.random() * B, vx: (Math.random() - .5) * 170, vy: -50 - Math.random() * 130, vida: 1, cor: cores[k % cores.length], s: B / 8 + Math.random() * B / 8 });
-        perto.h[fr] = Math.max(3, h - 1); perto.minado[fr] = true;
-        heroi.estado = 'anda'; heroi.tempo = 0; heroi.prox = 5 + Math.random() * 6;
-      }
+      it.vy += G * dt; it.y += it.vy * dt;
+      const chao = chaoAbaixo(Math.floor(it.gx / B), it.y);
+      if (it.y > chao - B * .2){ it.y = chao - B * .2; it.vy = 0; }
+      if (heroi.estado !== 'morto' && Math.abs(x - heroi.x) < B * 1.1 && Math.abs(it.y - (heroi.y - B * .5)) < B * 1.6) it.pega = true;
     }
-    desenhaHeroi(cxHeroi, heroi.y, heroi.passo, heroi.golpe, heroi.estado === 'minera', noite);
+    if (it.vida <= 0 || x < -B * 4){ itens.splice(k, 1); continue; }
+    x = it.gx - mundoX;
+    const s = B * .42, bob = it.pega ? 0 : Math.sin(agoraS * 3 + it.fase) * B * .08;
+    ctx.globalAlpha = Math.min(1, it.vida);
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(x - s / 2 + 2, it.y - s + bob + 2, s, s);
+    img(pega('perto', it.t, 0), x - s / 2, it.y - s + bob, s, s);
+    ctx.globalAlpha = 1;
+  }
+  for (let k = textos.length - 1; k >= 0; k--){
+    const tx = textos[k]; tx.t -= dt; tx.y -= 30 * dt;
+    if (tx.t <= 0){ textos.splice(k, 1); continue; }
+    ctx.globalAlpha = Math.min(1, tx.t * 2); ctx.font = `700 ${Math.round(B * .55)}px "Pixelify Sans", monospace`; ctx.textAlign = 'center';
+    ctx.fillStyle = '#000'; ctx.fillText(tx.txt, tx.x + 2, tx.y + 2); ctx.fillStyle = '#ffe873'; ctx.fillText(tx.txt, tx.x, tx.y);
+    ctx.textAlign = 'start'; ctx.globalAlpha = 1;
   }
 
   for (let i = cacos.length - 1; i >= 0; i--){
-    const p = cacos[i]; p.vy += 450 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vida -= dt * 1.1;
+    const p = cacos[i]; p.vy += G * .8 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vida -= dt * 1.1;
     if (p.vida <= 0){ cacos.splice(i, 1); continue; }
-    ctx.globalAlpha = Math.min(1, p.vida * 2); ctx.fillStyle = mixHex(p.cor, '#0b0b2e', noite * .5); ctx.fillRect(p.x, p.y, p.s, p.s);
+    ctx.globalAlpha = Math.min(1, p.vida * 2); ctx.fillStyle = p.cor; ctx.fillRect(p.x, p.y, p.s, p.s);
   }
   ctx.globalAlpha = 1;
 
@@ -690,7 +899,80 @@ function desenha(agora){
   ctx.globalAlpha = 1;
   requestAnimationFrame(desenha);
 }
-addEventListener('resize', () => { monta(); heroi.y = null; });
+
+function atualizaHeroi(dt){
+  const h = heroi;
+  h.falaT -= dt; h.dor -= dt; h.aceno -= dt; h.piscar -= dt; if (h.piscar < 0) h.piscar = 2.5 + Math.random() * 3;
+  if (h.estado !== 'morto' && h.vida < 10 && agoraS - h.ultimoDano > 4){ h.vida = Math.min(10, h.vida + dt * .5); }
+  // morto: cai de lado, some e volta caindo do céu
+  if (h.estado === 'morto'){
+    h.morteT += dt;
+    if (h.morteT > 1.1 && h.morteT - dt <= 1.1) for (let k = 0; k < 20; k++) cacos.push({ x: h.x + (Math.random() - .5) * B, y: h.y - Math.random() * B, vx: (Math.random() - .5) * B * 3, vy: -B * 3 * Math.random(), vida: 1, cor: sorteia(['#ffffff', '#d8d8d8', '#bdbdbd']), s: B / 7 });
+    if (h.morteT > 2.6){ h.estado = 'anda'; h.vida = 10; h.x = alvoX(); h.y = -B * 2; h.vy = 0; h.vx = 0; h.dir = 1; h.ultimoDano = -9; fala('Voltei! 😎', 2); }
+    if (h.morteT > 1.1) h.y = -9999;
+    return;
+  }
+  if (h.y === null) h.y = chaoAbaixo(giDaTela(h.x), 0);
+  const chaoSob = () => Math.min(chaoAbaixo(giDaTela(h.x - B * .25), h.y), chaoAbaixo(giDaTela(h.x + B * .25), h.y));
+  // física: gravidade e empurrão
+  const chao = chaoSob(), noChao = h.y >= chao - .5 && h.vy >= 0;
+  if (!noChao){ h.vy += G * dt; h.y += h.vy * dt; if (h.y >= chaoSob()){ h.y = chaoSob(); h.vy = 0; } }
+  else { h.y = chao; h.vy = 0; }
+  if (Math.abs(h.vx) > 1){
+    const nx = h.x + h.vx * dt, pesJ = Math.round((H - h.y) / B), giN = giDaTela(nx + Math.sign(h.vx) * B * .3);
+    if (solido(giN, pesJ) || solido(giN, pesJ + 1)) h.vx = 0; else h.x = Math.max(B * .6, Math.min(W - B * .6, nx));
+    h.vx *= Math.pow(.02, dt); if (noChao) h.vx *= Math.pow(.0005, dt);
+    return;
+  }
+  h.vx = 0;
+  // olha para o mouse
+  const olhando = agoraS < h.olhaAte;
+  if (ponteiro.dentro && ponteiro.x >= 0){
+    const dx = (ponteiro.x - h.x) * h.dir, dy = ponteiro.y - (h.y - B * 1.7);
+    h.cabeca += (Math.max(-.35, Math.min(.35, Math.atan2(dy, Math.abs(dx) + B) * (dx < 0 ? -.5 : 1))) - h.cabeca) * Math.min(1, dt * 8);
+  } else h.cabeca *= .9;
+  if (olhando && h.estado !== 'minera'){
+    h.estado = 'olha'; if (ponteiro.x >= 0) h.dir = ponteiro.x < h.x ? -1 : 1; return;
+  }
+  if (h.estado === 'olha') h.estado = 'anda';
+  if (!noChao) return;
+  const pesJ = Math.round((H - h.y) / B);
+  if (h.estado === 'minera'){
+    h.golpe += dt * 8; h.tempo += dt;
+    const { gi, j } = h.alvo, b = bl(gi, j);
+    if (!b){ h.estado = 'anda'; h.tempo = 0; return; }
+    const tq = (TEMPO_QUEBRA[b.t] ?? 1) * 1.8;
+    img(SPRITES.rachas[Math.min(4, Math.floor(h.tempo / tq * 5))], telaDoGi(gi), H - (j + 1) * B);
+    if (h.tempo >= tq){ quebra(gi, j, 'heroi'); h.estado = 'anda'; h.tempo = 0; h.prox = 7 + Math.random() * 7; }
+    return;
+  }
+  // anda: volta para o lugar dele ou faz o mundo andar
+  const longe = h.x - alvoX(), dir = Math.abs(longe) > 3 ? -Math.sign(longe) : 1;
+  h.dir = dir; h.tempo += dt;
+  const giF = giDaTela(h.x + dir * B * .5);
+  const corpo = solido(giF, pesJ + 1), degrau = solido(giF, pesJ);
+  // parede na frente: cava uma escadinha para cima (assim ele sai de buracos em vez de fazer túnel)
+  const giC = giDaTela(h.x);
+  const alvo = corpo ? pesJ + 1 : degrau && solido(giF, pesJ + 2) ? [giF, pesJ + 2] : degrau && solido(giC, pesJ + 2) ? [giC, pesJ + 2] : null;
+  if (alvo !== null){ h.estado = 'minera'; h.tempo = 0; h.golpe = 0; h.alvo = typeof alvo === 'number' ? { gi: giF, j: alvo } : { gi: alvo[0], j: alvo[1] }; return; }
+  if (degrau){ h.vy = -Math.sqrt(2 * G * B * 1.25); h.y -= 1; }
+  if (h.tempo > h.prox && dir === 1 && solido(giF, pesJ - 1) && bl(giF, pesJ - 1).t !== 'base' && pesJ > 3 && Math.random() < .5){
+    h.estado = 'minera'; h.tempo = 0; h.golpe = 0; h.alvo = { gi: giF, j: pesJ - 1 }; return;
+  }
+  if (h.tempo > h.prox) h.tempo = 0;
+  h.passo += dt * 9;
+  if (Math.abs(longe) > 3) h.x += dir * B * 2.2 * dt;
+  else mundoX += B * 1.3 * dt;
+}
+addEventListener('resize', () => {
+  // no celular a barra de endereço muda a altura ao rolar: só ajusta a tela, sem apagar o que a pessoa cavou
+  if (mundo && innerWidth === W){
+    const d = Math.min(devicePixelRatio || 1, 3); H = innerHeight;
+    cv.width = Math.round(W * d); cv.height = Math.round(H * d); ctx.setTransform(d, 0, 0, d, 0, 0); ctx.imageSmoothingEnabled = false;
+    return;
+  }
+  monta();
+});
 monta(); requestAnimationFrame(desenha);
 </script>
 </body>
