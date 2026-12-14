@@ -306,12 +306,14 @@ function texTronco(s){
 }
 function texFolhas(s){
   const c = novaTela(), g = c.getContext('2d'), r = rng(s), n = ruido(r, 4);
-  const cores = ['#225416', '#2b661c', '#347823', '#3d8a2a', '#489c32', '#55ad3b'];
+  const cores = ['#1f4d14', '#28601a', '#2f7020', '#378026', '#40912d', '#4ea338'];
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++){
-    const v = n(x, y) * .6 + r() * .4;
-    if (v < .2 && r() < .7) continue; // buracos onde aparece o céu
+    const v = n(x, y) * .5 + r() * .5;
+    if (v < .14 && r() < .8) continue; // poucos buraquinhos onde aparece o céu
     pinta(g, x, y, faixa(v, cores));
   }
+  for (let k = 0; k < 10; k++) pinta(g, r() * 16 | 0, r() * 16 | 0, '#163a0e'); // sombras entre as folhas
+  for (let k = 0; k < 8; k++) pinta(g, r() * 16 | 0, r() * 16 | 0, '#62b84a'); // pontas claras
   return c;
 }
 function texGraminha(s){
@@ -511,19 +513,26 @@ function alturas(L, base, amp, k1, k2, fase){
   return Array.from({ length: L }, (_, i) =>
     Math.max(3, Math.round(base + amp * (Math.sin(2 * Math.PI * k1 * i / L + fase) + .55 * Math.sin(2 * Math.PI * k2 * i / L + fase * 2.3)))));
 }
-const temArvore = (idx, sem) => hash(idx, sem) < .12 && hash(idx - 1, sem) >= .12 && hash(idx - 2, sem) >= .12 && hash(idx - 3, sem) >= .12;
-function arvoreFundo(x, chao, cam, sem){
-  for (let k = 1; k <= 4; k++) img(pega(cam, 'tronco', sem + k), x, chao - k * B);
-  for (const [k, a, b] of [[3, -2, 2], [4, -2, 2], [5, -1, 1], [6, -1, 1]]) for (let c = a; c <= b; c++){
-    if ((k === 6 && c !== 0 && hash(sem + c, k) < .5) || ((k === 3 || k === 4) && Math.abs(c) === 2 && hash(sem + c, k) < .3)) continue;
-    img(pega(cam, 'folhas', sem + c + k), x + c * B, chao - k * B);
+const temArvore = (idx, sem) => hash(idx, sem) < .13 && [1, 2, 3, 4].every(d => hash(idx - d, sem) >= .13);
+// árvore de carvalho clássica: tronco de 4 a 6 blocos, copa com camadas de 5, 5, 3 e 3 blocos
+function formaArvore(sem){
+  const T = 4 + Math.floor(hash(sem, 91) * 3), folhas = [];
+  for (const [k, larg] of [[T - 3, 2], [T - 2, 2], [T - 1, 1], [T, 1]]) for (let c = -larg; c <= larg; c++){
+    if (k === T && c !== 0 && hash(sem + c, k) < .35) continue; // topo às vezes em formato de "+"
+    folhas.push([k, c]);
   }
+  return { T, folhas };
+}
+function arvoreFundo(x, chao, cam, sem){
+  const { T, folhas } = formaArvore(sem);
+  for (let k = 0; k < T; k++) img(pega(cam, 'tronco', sem + k), x, chao - (k + 1) * B);
+  for (const [k, c] of folhas) img(pega(cam, 'folhas', sem + c + k), x + c * B, chao - (k + 1) * B);
 }
 
 /* ---- mundo da frente: grade de blocos que dá para quebrar ---- */
 const SOLIDO = new Set(['grama', 'terra', 'pedra', 'funda', 'base', 'carvao', 'ciano', 'roxo', 'ouro']);
 const DECO = new Set(['graminha', 'flor', 'tocha']);
-const TEMPO_QUEBRA = { graminha: 0, flor: 0, tocha: 0, folhas: .3, grama: .55, terra: .5, tronco: .95, pedra: 1.25, funda: 1.5, carvao: 1.5, ciano: 1.7, roxo: 1.7, ouro: 1.7, base: Infinity };
+const TEMPO_QUEBRA = { graminha: 0, flor: 0, tocha: 0, folhas: .3, grama: .55, terra: .5, tronco: .95, pedra: 1.25, funda: 1.5, carvao: 1.5, ciano: 1.7, roxo: 1.7, ouro: 1.7, base: 3 };
 
 function criaMundo(L, alto){
   const h = alturas(L, alto * .17, alto * .03, 4, 9, .7), cols = [], orig = [], dono = new Map(), arvores = new Map();
@@ -543,10 +552,10 @@ function criaMundo(L, alto){
   for (let i = 0; i < L; i++){
     const topo = h[i];
     if (temArvore(i, 77)){
-      const arv = { troncos: 4, folhas: [] }; arvores.set(i, arv);
-      for (let k = 0; k < 4; k++) poe(i, topo + k, { t: 'tronco', v: variante(i, topo + k) }, i);
-      for (const [k, a, b] of [[2, -2, 2], [3, -2, 2], [4, -1, 1], [5, -1, 1]]) for (let c = a; c <= b; c++){
-        if ((k === 5 && c !== 0 && hash(i + c, k) < .5) || ((k === 2 || k === 3) && Math.abs(c) === 2 && hash(i + c, k) < .3)) continue;
+      const { T, folhas } = formaArvore(i), arv = { troncos: T, folhas: [] }; arvores.set(i, arv);
+      for (let k = 0; k < T; k++) poe(i, topo + k, { t: 'tronco', v: variante(i, topo + k) }, i);
+      for (const [k, c] of folhas){
+        if (c === 0 && k < T){ cols[i][topo + k].cob = true; continue; } // tronco escondido atrás das folhas
         poe(i + c, topo + k, { t: 'folhas', v: variante(i + c, topo + k) }, i); arv.folhas.push([mod(i + c, L), topo + k]);
       }
     }
@@ -570,7 +579,7 @@ function chaoAbaixo(gi, pes){ // topo do bloco sólido mais alto que fica abaixo
   return H;
 }
 function quebra(gi, j, quem){
-  const b = bl(gi, j); if (!b || b.t === 'base') return false;
+  const b = bl(gi, j); if (!b) return false;
   const i = mod(gi, mundo.L), x = telaDoGi(gi), y = H - (j + 1) * B, cores = CORES_BLOCO[b.t];
   mundo.cols[i][j] = null;
   for (let k = 0; k < (DECO.has(b.t) ? 6 : 16); k++)
@@ -807,6 +816,7 @@ function desenha(agora){
         continue;
       }
       img(pega('perto', b.t, b.v), x, y);
+      if (b.cob) img(pega('perto', 'folhas', b.v + 1), x, y);
       if (b.t === 'tocha') tochas.push([x + B / 2, y + B * .3]);
       if (SOLIDO.has(b.t)){
         if (acima > 0){ ctx.fillStyle = `rgba(0,0,0,${Math.min(.5, acima * .085)})`; ctx.fillRect(Math.floor(x), Math.floor(y), Math.ceil(B), Math.ceil(B)); }
@@ -830,7 +840,7 @@ function desenha(agora){
   if (ponteiro.apertado && heroi){
     const gi = giDaTela(ponteiro.x), j = jDaTela(ponteiro.y), b = bl(gi, j);
     if (!ponteiro.alvo || ponteiro.alvo.gi !== gi || ponteiro.alvo.j !== j){ ponteiro.alvo = { gi, j }; ponteiro.prog = 0; }
-    if (b && b.t !== 'base'){
+    if (b){
       ponteiro.prog += dt;
       const tq = TEMPO_QUEBRA[b.t] ?? 1, x = telaDoGi(gi), y = H - (j + 1) * B;
       if (tq > 0){ img(SPRITES.rachas[Math.min(4, Math.floor(ponteiro.prog / tq * 5))], x, y); ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, B - 2, B - 2); }
@@ -839,7 +849,7 @@ function desenha(agora){
     heroi.olhaAte = agoraS + 1.2;
   } else if (ponteiro.dentro && ponteiro.x >= 0 && !ehInterface(document.elementFromPoint(ponteiro.x, ponteiro.y))){
     const gi = giDaTela(ponteiro.x), j = jDaTela(ponteiro.y), b = bl(gi, j);
-    if (b && b.t !== 'base'){ const x = telaDoGi(gi), y = H - (j + 1) * B; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, B - 2, B - 2); }
+    if (b){ const x = telaDoGi(gi), y = H - (j + 1) * B; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, B - 2, B - 2); }
   }
 
   // luz das tochas à noite
@@ -900,6 +910,8 @@ function desenha(agora){
   requestAnimationFrame(desenha);
 }
 
+// o corpo (2 blocos de altura) cabe nesta coluna com os pés nesta altura?
+function livre(gi, pes){ const f = (H - pes) / B + .02, j = Math.floor(f); return !solido(gi, j) && !solido(gi, j + 1) && (f - j < .08 || !solido(gi, j + 2)); }
 function atualizaHeroi(dt){
   const h = heroi;
   h.falaT -= dt; h.dor -= dt; h.aceno -= dt; h.piscar -= dt; if (h.piscar < 0) h.piscar = 2.5 + Math.random() * 3;
@@ -908,16 +920,24 @@ function atualizaHeroi(dt){
   if (h.estado === 'morto'){
     h.morteT += dt;
     if (h.morteT > 1.1 && h.morteT - dt <= 1.1) for (let k = 0; k < 20; k++) cacos.push({ x: h.x + (Math.random() - .5) * B, y: h.y - Math.random() * B, vx: (Math.random() - .5) * B * 3, vy: -B * 3 * Math.random(), vida: 1, cor: sorteia(['#ffffff', '#d8d8d8', '#bdbdbd']), s: B / 7 });
-    if (h.morteT > 2.6){ h.estado = 'anda'; h.vida = 10; h.x = alvoX(); h.y = -B * 2; h.vy = 0; h.vx = 0; h.dir = 1; h.ultimoDano = -9; fala('Voltei! 😎', 2); }
-    if (h.morteT > 1.1) h.y = -9999;
+    if (h.morteT > 1.1) h.y = -9999; // some (virou fumacinha)
+    if (h.morteT > 2.6){ h.estado = 'anda'; h.vida = 10; h.x = alvoX(); h.y = Math.min(chaoAbaixo(giDaTela(h.x), -B * 50), H * .35) - B * 3; h.vy = 0; h.vx = 0; h.dir = 1; h.ultimoDano = -9; fala('Voltei! 😎', 2); }
     return;
   }
   if (h.y === null) h.y = chaoAbaixo(giDaTela(h.x), 0);
   const chaoSob = () => Math.min(chaoAbaixo(giDaTela(h.x - B * .25), h.y), chaoAbaixo(giDaTela(h.x + B * .25), h.y));
   // física: gravidade e empurrão
   const chao = chaoSob(), noChao = h.y >= chao - .5 && h.vy >= 0;
-  if (!noChao){ h.vy += G * dt; h.y += h.vy * dt; if (h.y >= chaoSob()){ h.y = chaoSob(); h.vy = 0; } }
-  else { h.y = chao; h.vy = 0; }
+  if (!noChao){
+    h.vy = Math.min(h.vy + G * dt, B * 22);                  // velocidade máxima de queda
+    const ny = h.y + h.vy * dt;
+    if (h.vy < 0){                                          // subindo: bate a cabeça no teto
+      const jc = Math.floor((H - (ny - B * 2)) / B);
+      if (solido(giDaTela(h.x - B * .25), jc) || solido(giDaTela(h.x + B * .25), jc)){ h.vy = 0; }
+      else h.y = ny;
+    } else if (ny >= chao){ h.y = chao; h.vy = 0; }          // pousa no chão calculado ANTES de mover (não atravessa blocos)
+    else h.y = ny;
+  } else { h.y = chao; h.vy = 0; }
   if (Math.abs(h.vx) > 1){
     const nx = h.x + h.vx * dt, pesJ = Math.round((H - h.y) / B), giN = giDaTela(nx + Math.sign(h.vx) * B * .3);
     if (solido(giN, pesJ) || solido(giN, pesJ + 1)) h.vx = 0; else h.x = Math.max(B * .6, Math.min(W - B * .6, nx));
@@ -935,9 +955,9 @@ function atualizaHeroi(dt){
     h.estado = 'olha'; if (ponteiro.x >= 0) h.dir = ponteiro.x < h.x ? -1 : 1; return;
   }
   if (h.estado === 'olha') h.estado = 'anda';
-  if (!noChao) return;
   const pesJ = Math.round((H - h.y) / B);
   if (h.estado === 'minera'){
+    if (!noChao) return;
     h.golpe += dt * 8; h.tempo += dt;
     const { gi, j } = h.alvo, b = bl(gi, j);
     if (!b){ h.estado = 'anda'; h.tempo = 0; return; }
@@ -949,14 +969,17 @@ function atualizaHeroi(dt){
   // anda: volta para o lugar dele ou faz o mundo andar
   const longe = h.x - alvoX(), dir = Math.abs(longe) > 3 ? -Math.sign(longe) : 1;
   h.dir = dir; h.tempo += dt;
-  const giF = giDaTela(h.x + dir * B * .5);
-  const corpo = solido(giF, pesJ + 1), degrau = solido(giF, pesJ);
-  // parede na frente: cava uma escadinha para cima (assim ele sai de buracos em vez de fazer túnel)
-  const giC = giDaTela(h.x);
-  const alvo = corpo ? pesJ + 1 : degrau && solido(giF, pesJ + 2) ? [giF, pesJ + 2] : degrau && solido(giC, pesJ + 2) ? [giC, pesJ + 2] : null;
-  if (alvo !== null){ h.estado = 'minera'; h.tempo = 0; h.golpe = 0; h.alvo = typeof alvo === 'number' ? { gi: giF, j: alvo } : { gi: alvo[0], j: alvo[1] }; return; }
-  if (degrau){ h.vy = -Math.sqrt(2 * G * B * 1.25); h.y -= 1; }
-  if (h.tempo > h.prox && dir === 1 && solido(giF, pesJ - 1) && bl(giF, pesJ - 1).t !== 'base' && pesJ > 3 && Math.random() < .5){
+  const giF = giDaTela(h.x + dir * B * .45);
+  if (!livre(giF, h.y)){
+    if (!noChao) return;                                   // no ar encostado na parede: só espera cair/subir
+    const corpo = solido(giF, pesJ + 1), degrau = solido(giF, pesJ), giC = giDaTela(h.x);
+    // degrau de 1 bloco com espaço em cima: PULA
+    if (degrau && !corpo && !solido(giF, pesJ + 2) && !solido(giC, pesJ + 2)){ h.vy = -Math.sqrt(2 * G * B * 1.35); h.y -= 2; h.passo += dt * 9; return; }
+    // parede alta ou sem espaço: cava uma escadinha para cima (assim ele sai de buracos em vez de fazer túnel)
+    const alvo = corpo ? [giF, pesJ + 1] : solido(giC, pesJ + 2) ? [giC, pesJ + 2] : [giF, pesJ + 2];
+    h.estado = 'minera'; h.tempo = 0; h.golpe = 0; h.alvo = { gi: alvo[0], j: alvo[1] }; return;
+  }
+  if (noChao && h.tempo > h.prox && dir === 1 && solido(giF, pesJ - 1) && bl(giF, pesJ - 1).t !== 'base' && pesJ > 3 && Math.random() < .5){
     h.estado = 'minera'; h.tempo = 0; h.golpe = 0; h.alvo = { gi: giF, j: pesJ - 1 }; return;
   }
   if (h.tempo > h.prox) h.tempo = 0;
